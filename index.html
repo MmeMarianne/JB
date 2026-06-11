@@ -5,46 +5,49 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Signal Jayden - 4e année</title>
     <style>
-        /* Design adapté : Contrastes élevés pour albinisme et déficience visuelle [1] */
+        /* Design adapté : Contrastes élevés pour albinisme et déficience visuelle */
         body, html { margin: 0; padding: 0; height: 100%; font-family: 'Arial', sans-serif; background: #000; color: #fff; overflow: hidden; }
         .view { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
         .active { display: flex; }
 
-        /* Vue Jayden : Très grands éléments pour remplacer ZoomText si nécessaire [1] */
-        #picto { font-size: 25rem; line-height: 1; }
-        #msg { font-size: 5rem; font-weight: bold; padding: 20px; }
-        #timer { font-size: 12rem; font-weight: bold; background: rgba(0,0,0,0.5); border-radius: 20px; padding: 10px 40px; }
+        /* Vue Jayden : Éléments massifs pour compenser l'absence de ZoomText */
+        #picto { font-size: 22rem; line-height: 1; }
+        #msg { font-size: 4rem; font-weight: bold; padding: 10px; }
+        #timer { font-size: 11rem; font-weight: bold; background: rgba(0,0,0,0.6); border-radius: 20px; padding: 10px 40px; }
+        .penalty { color: #ffc107; } /* Jaune pour le temps à reprendre */
 
         /* Vue Admin */
-        .btn { width: 95%; margin: 15px; padding: 50px; font-size: 3rem; border: none; border-radius: 25px; cursor: pointer; font-weight: bold; }
+        .btn { width: 95%; margin: 10px; padding: 40px; font-size: 2.5rem; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; }
         .btn-v { background: #28a745; color: white; }
         .btn-j { background: #ffc107; color: black; }
         .btn-r { background: #dc3545; color: white; }
-        h1 { font-size: 3rem; }
+        
+        /* Icône Historique Admin */
+        #hist-icon { position: absolute; top: 20px; right: 20px; font-size: 3rem; cursor: pointer; background: #333; padding: 10px; border-radius: 10px; }
     </style>
 </head>
 <body>
 
-    <!-- VUE JAYDEN (iPad sur trépied) -->
+    <!-- VUE JAYDEN (iPad) -->
     <div id="view-jayden" class="view active">
         <div id="picto">✅</div>
         <div id="msg">Tout va bien !</div>
         <div id="timer"></div>
     </div>
 
-    <!-- VUE ADMIN (Contrôle enseignant) -->
+    <!-- VUE ADMIN -->
     <div id="view-admin" class="view">
+        <div id="hist-icon" onclick="downloadLogs()">📜</div>
         <h1>Contrôle Jayden</h1>
         <button class="btn btn-v" onclick="changeStatus('vert', '✅', 'Super travail !')">VERT - OK</button>
         <button class="btn btn-j" onclick="changeStatus('jaune', '🧘', 'Respire... calme')">JAUNE - Attention</button>
-        <button class="btn btn-r" onclick="changeStatus('rouge', '🚪', 'Sortie demandée')">ROUGE - Quitter</button>
+        <button class="btn btn-r" onclick="changeStatus('rouge', '🚪', 'Sortie demandée')">ROUGE - 30s</button>
     </div>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-        import { getDatabase, ref, set, onValue, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+        import { getDatabase, ref, set, onValue, push, serverTimestamp, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-        // Votre configuration Firebase intégrée
         const firebaseConfig = {
           apiKey: "AIzaSyAAWW3S0fXYT-5s5wD8c9EUUj99b1YBdc0",
           authDomain: "jb4e-89a6f.firebaseapp.com",
@@ -67,6 +70,26 @@
             push(ref(db, 'logs'), { action: state, type: message, time: serverTimestamp() });
         };
 
+        // --- FONCTION TELECHARGEMENT HISTORIQUE ---
+        window.downloadLogs = async function() {
+            const snapshot = await get(ref(db, 'logs'));
+            if (!snapshot.exists()) return alert("Aucun historique disponible.");
+            
+            let csvContent = "data:text/csv;charset=utf-8,Date,Heure,Action,Message\n";
+            snapshot.forEach((child) => {
+                const val = child.val();
+                const d = new Date(val.time);
+                csvContent += `${d.toLocaleDateString()},${d.toLocaleTimeString()},${val.action},${val.type}\n`;
+            });
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Rapport_Jayden_${new Date().toLocaleDateString()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+        };
+
         let interval = null;
         onValue(ref(db, 'status'), (snapshot) => {
             const data = snapshot.val();
@@ -80,17 +103,18 @@
             picto.innerText = data.emoji;
             msg.innerText = data.message;
             timerDiv.innerText = "";
+            timerDiv.classList.remove('penalty');
             if(interval) clearInterval(interval);
 
             if(data.state === 'vert') screen.style.backgroundColor = "green";
             if(data.state === 'jaune') screen.style.backgroundColor = "#b8860b"; 
             if(data.state === 'rouge') {
                 screen.style.backgroundColor = "red";
-                lancerDecompte(60); 
+                lancerLogiqueRouge(30); 
             }
         });
 
-        function lancerDecompte(sec) {
+        function lancerLogiqueRouge(sec) {
             let p = sec;
             const t = document.getElementById('timer');
             interval = setInterval(() => {
@@ -98,8 +122,18 @@
                 p--;
                 if(p < 0) {
                     clearInterval(interval);
-                    t.innerText = "TEMPS ÉCOULÉ";
+                    demarrerChronoMontant();
                 }
+            }, 1000);
+        }
+
+        function demarrerChronoMontant() {
+            let count = 0;
+            const t = document.getElementById('timer');
+            t.classList.add('penalty');
+            interval = setInterval(() => {
+                count++;
+                t.innerText = "+" + count + "s";
             }, 1000);
         }
     </script>
