@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Signal Jayden</title>
+    <style>
+        /* Design adapté à la déficience visuelle (ZoomText) [1] */
+        body, html { margin: 0; padding: 0; height: 100%; font-family: sans-serif; background: #000; color: #fff; overflow: hidden; }
+        .view { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .active { display: flex; }
+
+        /* Style pour l'iPad de Jayden */
+        #picto { font-size: 20rem; margin-bottom: 20px; }
+        #timer { font-size: 10rem; font-weight: bold; }
+        #msg { font-size: 4rem; padding: 20px; }
+
+        /* Style pour votre interface de contrôle */
+        .btn { width: 90%; margin: 10px; padding: 40px; font-size: 2rem; border: none; border-radius: 20px; cursor: pointer; }
+        .btn-v { background: #28a745; color: white; }
+        .btn-j { background: #ffc107; color: black; }
+        .btn-r { background: #dc3545; color: white; }
+    </style>
+</head>
+<body>
+
+    <!-- VUE JAYDEN (iPad) -->
+    <div id="view-jayden" class="view active">
+        <div id="picto">✅</div>
+        <div id="msg">Tout va bien !</div>
+        <div id="timer"></div>
+    </div>
+
+    <!-- VUE ADMIN (Votre téléphone/ordi) -->
+    <div id="view-admin" class="view">
+        <h1>Contrôle Jayden</h1>
+        <button class="btn btn-v" onclick="changeStatus('vert', '✅', 'Super travail !')">VERT - OK</button>
+        <button class="btn btn-j" onclick="changeStatus('jaune', '🧘', 'Retour au calme...')">JAUNE - Calme</button>
+        <button class="btn btn-r" onclick="changeStatus('rouge', '🚪', 'Sortie demandée')">ROUGE - Sortie</button>
+    </div>
+
+    <script type="module">
+        // INFORMATION EXTERNE : Configuration Firebase à compléter
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.x/firebase-app.js";
+        import { getDatabase, ref, set, onValue, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.x/firebase-database.js";
+
+        const firebaseConfig = { 
+            // Copiez vos clés Firebase ici
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Détection de la vue (si l'URL finit par #admin)
+        if(window.location.hash === '#admin') {
+            document.getElementById('view-jayden').classList.remove('active');
+            document.getElementById('view-admin').classList.add('active');
+        }
+
+        // --- FONCTION ADMIN ---
+        window.changeStatus = function(state, emoji, message) {
+            // 1. Mise à jour en temps réel pour l'iPad
+            set(ref(db, 'status'), { state, emoji, message, timestamp: Date.now() });
+
+            // 2. Historique pour vos rapports
+            push(ref(db, 'logs'), {
+                action: state,
+                time: serverTimestamp()
+            });
+        };
+
+        // --- LOGIQUE IPAD (JAYDEN) ---
+        onValue(ref(db, 'status'), (snapshot) => {
+            const data = snapshot.val();
+            if (!data) return;
+
+            const screen = document.getElementById('view-jayden');
+            const picto = document.getElementById('picto');
+            const msg = document.getElementById('msg');
+            const timer = document.getElementById('timer');
+
+            // Changement visuel immédiat (Contraste élevé pour albinisme [1])
+            picto.innerText = data.emoji;
+            msg.innerText = data.message;
+            timer.innerText = "";
+
+            if(data.state === 'vert') screen.style.backgroundColor = "green";
+            if(data.state === 'jaune') screen.style.backgroundColor = "#856404"; // Jaune sombre pour lisibilité
+            if(data.state === 'rouge') {
+                screen.style.backgroundColor = "red";
+                lancerDecompte(60); // Exemple de 60 secondes
+            }
+        });
+
+        function lancerDecompte(sec) {
+            let p = sec;
+            const t = document.getElementById('timer');
+            const interval = setInterval(() => {
+                t.innerText = p + "s";
+                p--;
+                if(p < 0) clearInterval(interval);
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
