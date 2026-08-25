@@ -10,41 +10,68 @@
         .view { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
         .active { display: flex; }
 
-        /* Vue Jayden : Éléments massifs pour compenser l'absence de ZoomText */
+        /* Vue Jayden : Éléments massifs pour compenser l'absence de ZoomText [1] */
         #picto { font-size: 22rem; line-height: 1; }
         #msg { font-size: 4rem; font-weight: bold; padding: 10px; }
         #timer { font-size: 11rem; font-weight: bold; background: rgba(0,0,0,0.6); border-radius: 20px; padding: 10px 40px; }
         .penalty { color: #ffc107; } /* Jaune pour le temps à reprendre */
 
         /* Vue Admin */
-        .btn { width: 95%; margin: 10px; padding: 40px; font-size: 2.5rem; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; }
+        .btn { width: 95%; margin: 8px; padding: 35px; font-size: 2.2rem; border: none; border-radius: 20px; cursor: pointer; font-weight: bold; }
         .btn-v { background: #28a745; color: white; }
         .btn-j { background: #ffc107; color: black; }
         .btn-r { background: #dc3545; color: white; }
+        h1 { font-size: 2.5rem; margin: 10px 0; }
         
         /* Icône Historique Admin */
-        #hist-icon { position: absolute; top: 20px; right: 20px; font-size: 3rem; cursor: pointer; background: #333; padding: 10px; border-radius: 10px; }
+        #hist-icon { position: absolute; top: 20px; right: 20px; font-size: 3rem; cursor: pointer; background: #333; padding: 10px; border-radius: 10px; z-index: 10; }
+
+        /* Encadré Aperçu Live sur l'Admin */
+        #admin-preview {
+            width: 85%;
+            max-width: 450px;
+            border: 3px dashed #555;
+            border-radius: 20px;
+            padding: 15px;
+            margin-bottom: 15px;
+            text-align: center;
+            transition: background-color 0.5s;
+        }
+        .preview-title { font-size: 1.2rem; font-weight: bold; margin-bottom: 8px; color: #aaa; text-transform: uppercase; letter-spacing: 1px; }
+        #preview-picto { font-size: 4rem; line-height: 1; }
+        #preview-msg { font-size: 1.8rem; font-weight: bold; margin: 5px 0; }
+        #preview-timer { font-size: 2.5rem; font-weight: bold; }
     </style>
 </head>
 <body>
 
-    <!-- VUE JAYDEN (iPad) -->
+    <!-- VUE JAYDEN (iPad sur trépied) -->
     <div id="view-jayden" class="view active">
         <div id="picto">✅</div>
         <div id="msg">Tout va bien !</div>
         <div id="timer"></div>
     </div>
 
-    <!-- VUE ADMIN -->
+    <!-- VUE ADMIN (Votre téléphone/ordinateur) -->
     <div id="view-admin" class="view">
         <div id="hist-icon" onclick="downloadLogs()">📜</div>
         <h1>Contrôle Jayden</h1>
+        
+        <!-- Cet encadré montre en temps réel l'état de l'iPad de Jayden -->
+        <div id="admin-preview">
+            <div class="preview-title">Aperçu en direct de l'iPad</div>
+            <div id="preview-picto">✅</div>
+            <div id="preview-msg">Tout va bien !</div>
+            <div id="preview-timer"></div>
+        </div>
+
         <button class="btn btn-v" onclick="changeStatus('vert', '✅', 'Super travail !')">VERT - OK</button>
         <button class="btn btn-j" onclick="changeStatus('jaune', '🧘', 'Respire... calme')">JAUNE - Attention</button>
         <button class="btn btn-r" onclick="changeStatus('rouge', '🚪', 'Sortie demandée')">ROUGE - 30s</button>
     </div>
 
     <script type="module">
+        // Configurations Firebase externes
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
         import { getDatabase, ref, set, onValue, push, serverTimestamp, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
@@ -60,17 +87,19 @@
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
 
+        // Activation de la vue admin si l'URL contient #admin
         if(window.location.hash === '#admin') {
             document.getElementById('view-jayden').classList.remove('active');
             document.getElementById('view-admin').classList.add('active');
         }
 
+        // Envoi des commandes à la base de données
         window.changeStatus = function(state, emoji, message) {
             set(ref(db, 'status'), { state, emoji, message, timestamp: Date.now() });
             push(ref(db, 'logs'), { action: state, type: message, time: serverTimestamp() });
         };
 
-        // --- FONCTION TELECHARGEMENT HISTORIQUE ---
+        // Téléchargement des rapports CSV pour vos bilans [2]
         window.downloadLogs = async function() {
             const snapshot = await get(ref(db, 'logs'));
             if (!snapshot.exists()) return alert("Aucun historique disponible.");
@@ -90,35 +119,65 @@
             link.click();
         };
 
+        // --- SYNCHRONISATION EN TEMPS RÉEL (IPAD ET PREVIEW ADMIN) ---
         let interval = null;
         onValue(ref(db, 'status'), (snapshot) => {
             const data = snapshot.val();
             if (!data) return;
 
+            // Éléments de l'iPad
             const screen = document.getElementById('view-jayden');
             const picto = document.getElementById('picto');
             const msg = document.getElementById('msg');
             const timerDiv = document.getElementById('timer');
 
+            // Éléments de l'Aperçu Admin
+            const previewScreen = document.getElementById('admin-preview');
+            const previewPicto = document.getElementById('preview-picto');
+            const previewMsg = document.getElementById('preview-msg');
+            const previewTimerDiv = document.getElementById('preview-timer');
+
+            // Réinitialisation des styles et textes
             picto.innerText = data.emoji;
             msg.innerText = data.message;
             timerDiv.innerText = "";
             timerDiv.classList.remove('penalty');
+
+            previewPicto.innerText = data.emoji;
+            previewMsg.innerText = data.message;
+            previewTimerDiv.innerText = "";
+            previewTimerDiv.classList.remove('penalty');
+
             if(interval) clearInterval(interval);
 
-            if(data.state === 'vert') screen.style.backgroundColor = "green";
-            if(data.state === 'jaune') screen.style.backgroundColor = "#b8860b"; 
-            if(data.state === 'rouge') {
-                screen.style.backgroundColor = "red";
+            // Détermination des couleurs de fond
+            let colorJayden = "green";
+            let colorAdminPreview = "green";
+
+            if(data.state === 'vert') {
+                colorJayden = "green";
+                colorAdminPreview = "green";
+            } else if(data.state === 'jaune') {
+                colorJayden = "#b8860b"; // Jaune sombre pour lisibilité
+                colorAdminPreview = "#b8860b";
+            } else if(data.state === 'rouge') {
+                colorJayden = "red";
+                colorAdminPreview = "red";
                 lancerLogiqueRouge(30); 
             }
+
+            screen.style.backgroundColor = colorJayden;
+            previewScreen.style.backgroundColor = colorAdminPreview;
         });
 
+        // Gestion du décompte de 30 secondes
         function lancerLogiqueRouge(sec) {
             let p = sec;
             const t = document.getElementById('timer');
+            const pt = document.getElementById('preview-timer');
             interval = setInterval(() => {
                 t.innerText = p + "s";
+                pt.innerText = p + "s";
                 p--;
                 if(p < 0) {
                     clearInterval(interval);
@@ -127,15 +186,32 @@
             }, 1000);
         }
 
+        // Chronomètre montant (temps de pénalité à reprendre)
         function demarrerChronoMontant() {
             let count = 0;
             const t = document.getElementById('timer');
+            const pt = document.getElementById('preview-timer');
             t.classList.add('penalty');
+            pt.classList.add('penalty');
             interval = setInterval(() => {
                 count++;
                 t.innerText = "+" + count + "s";
+                pt.innerText = "+" + count + "s";
             }, 1000);
         }
+
+        // --- CONFIGURATION DU MAKEY-MAKEY [2] ---
+        window.addEventListener('keydown', (event) => {
+            if(window.location.hash === '#admin') {
+                if (event.key === 'ArrowUp') {
+                    changeStatus('vert', '✅', 'Super travail !');
+                } else if (event.key === 'ArrowLeft') {
+                    changeStatus('jaune', '🧘', 'Respire... calme');
+                } else if (event.key === 'ArrowRight') {
+                    changeStatus('rouge', '🚪', 'Sortie demandée');
+                }
+            }
+        });
     </script>
 </body>
 </html>
